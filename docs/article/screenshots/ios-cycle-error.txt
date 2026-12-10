@@ -1,0 +1,5 @@
+Error (Xcode): Cycle inside Runner; building could produce unreliable results. This usually can be resolved by moving the shell script phase 'Thin Binary' so that it runs before the build phase that depends on its outputs.
+Cycle details:
+→ Target 'Runner' has process command with output '<project>/build/ios/Debug-iphonesimulator/Runner.app/Info.plist'
+○ Target 'Runner' has copy command from '<project>/build/ios/Debug-iphonesimulator/DoorSignWidgetExtension.appex' to '<project>/build/ios/Debug-iphonesimulator/Runner.app/PlugIns/DoorSignWidgetExtension.appex'
+○ That command depends on command in Target 'Runner': script phase “Thin Binary”

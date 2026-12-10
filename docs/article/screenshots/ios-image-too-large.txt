@@ -1,0 +1,1 @@
+F  DoorSignWidgetExtension[56352:c611e] [com.apple.chrono:archiving] Widget archival failed due to image being too large [4] - (3000, 3000), totalArea: 9000000 > max[1069415.600000].

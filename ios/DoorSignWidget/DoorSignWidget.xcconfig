@@ -1,0 +1,3 @@
+// The extension must have the app's version, which Flutter writes into Generated.xcconfig.
+// App Store Connect warns when an extension's version differs from its app's.
+#include "../Flutter/Generated.xcconfig"

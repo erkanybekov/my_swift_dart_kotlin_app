@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="door_sign_widget_name">Door sign</string>
+    <string name="door_sign_widget_description">The sign you hung in the app.</string>
+    <string name="door_sign_widget_empty">🚪\nOpen the app to hang a sign</string>
+</resources>
