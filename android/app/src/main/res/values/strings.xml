@@ -3,4 +3,7 @@
     <string name="door_sign_widget_name">Door sign</string>
     <string name="door_sign_widget_description">The sign you hung in the app.</string>
     <string name="door_sign_widget_empty">🚪\nOpen the app to hang a sign</string>
+    <!-- The "tree" sign from DoorSign.all in Dart, for the widget picker. -->
+    <string name="door_sign_preview_emoji">🎄</string>
+    <string name="door_sign_preview_title">Decorating the tree</string>
 </resources>

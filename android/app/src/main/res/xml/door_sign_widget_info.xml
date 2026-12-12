@@ -1,10 +1,13 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- updatePeriodMillis is 0: only the app redraws the widget, right after it writes. -->
+<!-- updatePeriodMillis is 0: only the app redraws the widget, right after it writes.
+     previewLayout is the picker preview on Android 12+; older versions show the
+     app icon there. -->
 <appwidget-provider xmlns:android="http://schemas.android.com/apk/res/android"
     android:description="@string/door_sign_widget_description"
     android:initialLayout="@layout/door_sign_widget"
     android:minWidth="110dp"
     android:minHeight="110dp"
+    android:previewLayout="@layout/door_sign_widget_preview"
     android:resizeMode="horizontal|vertical"
     android:targetCellWidth="2"
     android:targetCellHeight="2"

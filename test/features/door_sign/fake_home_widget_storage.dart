@@ -10,8 +10,16 @@ class FakeHomeWidgetStorage implements HomeWidgetStorage {
   final tapController = StreamController<Uri>.broadcast();
   int refreshes = 0;
 
+  /// When set, a read returns what was stored when it started, but only once
+  /// the gate completes: a slow read that loses a race with a write.
+  Completer<void>? readGate;
+
   @override
-  Future<String?> readString(String key) async => strings[key];
+  Future<String?> readString(String key) async {
+    final value = strings[key];
+    await readGate?.future;
+    return value;
+  }
 
   @override
   Future<void> writeString(String key, String value) async =>
