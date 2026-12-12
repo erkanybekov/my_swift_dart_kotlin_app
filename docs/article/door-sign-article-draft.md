@@ -1,20 +1,15 @@
 <!--
 DRAFT for Medium. Before publishing:
 
-1. Confirm which mistakes you really hit on the QR widget. Only confirmed ones
-   become first-person stories; the rest stay as "watch out for" notes or go.
-   [ ] 1  Cycle inside Runner (also reproduced on this demo, see the real log)
-   [ ] 2  App Group mismatch -> widget always in the empty state
-   [ ] 3  iOS widget keeps the old picture: PNG too large for WidgetKit
-          (reproduced on this demo, real log line in the article)
-   [ ] 4  Wrong qualifiedAndroidName -> Android widget never updates
-   [ ] 5  Shared PendingIntent request code -> every widget opens the same item
-   [ ] 6  Two writes raced and overwrote the JSON -> write queue
-   [ ] 7  App Store Connect: extension version differs from the app
-   [ ] 8  App Store Connect: missing privacy manifest in the extension
-   [ ] 9  Profiles became Invalid after enabling App Groups
-   [ ] 10 CI: archive OK, IPA export failed without the widget profile
-2. Decide whether to name the company and link the reel.
+1. Done: all 10 mistakes come from the QR recipe
+   (~/Downloads/flutter_home_screen_widgets_recipe.md): its Troubleshooting
+   table (Cycle inside Runner, App Group mismatch, image too large,
+   extension version, privacy manifest, qualifiedAndroidName, request code),
+   1.2 (profiles invalid), 5.3 (concurrent writes) and 8.1 (export fails
+   without the widget profile).
+2. Decided: the company is not named; the reel link stays (note: the reel
+   is on the company's account, so it still shows who it is). QR widget
+   took two days. The repo link is in the last section.
 3. Screenshots in docs/article/screenshots/: ios-app.png,
    ios-widget-tree.png, ios-widget-asleep.png, ios-opened-from-widget.png,
    ios-widget-stale.png (the too-large experiment), ios-widget-large-medium.png,
@@ -23,9 +18,9 @@ DRAFT for Medium. Before publishing:
    .png a still frame), plus the raw logs ios-cycle-error.txt and
    ios-image-too-large.txt.
    Still missing: a GIF of the sign swinging in the app.
-5. Step 8 uses Remote Compose 1.0.0-alpha14 through a restricted API. Check
+4. Step 8 uses Remote Compose 1.0.0-alpha14 through a restricted API. Check
    the versions and whether a public API shipped right before publishing.
-4. The intro twist and the last section are written from your own words
+5. The intro twist and the last section are written from your own words
    ("AI devalued mobile development", "the digital god in the clouds").
    Read them in your voice and fix anything that doesn't sound like you.
 -->
@@ -60,7 +55,8 @@ Android App Widget, glued together by
 [`home_widget`](https://pub.dev/packages/home_widget) and one method channel
 of our own.
 
-<!-- screenshot: app + iOS widget + Android widget side by side -->
+<!-- cover: android-widget-animated.gif (Medium uses the first image as the
+     story's cover) -->
 
 ## The pattern in one picture
 
@@ -176,6 +172,7 @@ checks `MediaQuery.disableAnimationsOf(context)` and keeps everything still
 when the user turned on Reduce Motion.
 
 <!-- screen recording: the sign swinging in the app, Android emulator -->
+
 ## Step 2. One contract, three languages
 
 The app stores one JSON document under the key `door_sign_state`:
@@ -291,10 +288,9 @@ struct DoorSignProvider: TimelineProvider {
 The `tall` shape is for Android only: the tallest iOS family, large, is still
 nearly square.
 
-The demo app still supports iOS 15, while the extension targets iOS 17, so it
-can use `containerBackground` and `contentMarginsDisabled` without
-availability checks. On older systems the widget is simply not in the gallery;
-the app works as before.
+The extension supports iOS 15, like the app. `containerBackground` and
+`contentMarginsDisabled` only exist from iOS 17, so they sit behind
+`#available` checks, and iOS 15 and 16 get a plain background instead.
 
 Adding a Widget Extension target to a Flutter app is where most of my
 mistakes happened.
@@ -372,12 +368,16 @@ DoorSignWidgetExtension [com.apple.chrono:archiving] Widget archival failed
 due to image being too large [4] - (3000, 3000), totalArea: 9000000 > max[1069415.600000].
 ```
 
+<!-- screenshot: ios-widget-stale.png (the app shows the new sign, the widget
+     still the old one) -->
+
 **Cause.** WidgetKit doesn't keep your view alive. It renders it once and
 archives the result, images included, and it refuses images whose area is
 too large for the widget. For a small widget on an iPhone 18 Pro simulator
 the limit was about 1.07 million pixels: 900 x 900 (810,000) passes,
 3000 x 3000 doesn't. When archiving fails, the home screen keeps the last
-archive that worked.
+archive that worked. On the QR widget the same limit looked different: a
+blank widget, because there was no earlier archive to fall back to.
 
 **Fix.** Never hand WidgetKit the file as it is. Downsample it to the
 widget's pixel size while reading, so the limit can't be hit whatever size
@@ -558,6 +558,8 @@ Stream<Uri> taps() async* {
 The iOS app also registers the `doorsign` URL scheme in `Info.plist`. The
 demo app uses the UIScene lifecycle, and `home_widget` 0.10 handles widget
 URLs in scene callbacks too, so no extra code is needed in `SceneDelegate`.
+
+<!-- screenshot: ios-opened-from-widget.png -->
 
 ## Step 7. One method channel of our own: "Add to home screen"
 
@@ -811,8 +813,7 @@ first second with a readable message instead of after a 15-minute archive.
 
 The demo's full code (Dart, Swift and Kotlin, comments included) is about
 1,600 lines plus 400 lines of tests, and a fifth of it is the painter. I
-didn't type any of it.
-<!-- TODO: link to the repo if you publish it. -->
+didn't type any of it. It's all on GitHub: https://github.com/erkanybekov/my_swift_dart_kotlin_app
 
 ## The real one, and the digital god in the clouds
 
@@ -820,9 +821,8 @@ The QR widget at work was end-to-end. I agreed the design with marketing
 myself and sent them screenshots straight from the simulator. Here it is in
 the company's reel: https://www.instagram.com/reel/DghkmvpuUiZ/
 
-<!-- TODO: how long the QR widget took you at work, for contrast. -->
-
-Every row in the cheat sheet above cost me real time back then. This time I
+It took me two days, and every row in the cheat sheet above cost me real time
+inside those two days. This time I
 asked, and got back Dart, Swift, Kotlin, tests, a method channel, spring
 animations, a widget that animates on its own and screenshots from both
 platforms. The things that used to separate a mobile developer who has

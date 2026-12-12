@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:typed_data';
 
 import 'package:flutter/material.dart';
@@ -32,7 +33,9 @@ void main() {
     expect(storage.refreshes, 2);
   });
 
-  testWidgets('a widget tap shows which sign opened the app', (tester) async {
+  testWidgets('a widget tap selects its sign without writing it again', (
+    tester,
+  ) async {
     reduceMotion(tester);
     FakeHomeScreen(tester);
     final storage = FakeHomeWidgetStorage();
@@ -47,13 +50,43 @@ void main() {
     await tester.pumpAndSettle();
 
     storage.tapController.add(Uri.parse('doorsign://sign?homeWidget&id=open'));
-    await tester.pump(); // delivers the tap
-    await tester.pump(); // builds the snack bar
+    await tester.pumpAndSettle();
 
-    expect(
-      find.text('Opened from the widget: Come in! Happy New Year'),
-      findsOneWidget,
+    await tester.scrollUntilVisible(_checkOn('Come in! Happy New Year'), 100);
+    expect(_checkOn('Come in! Happy New Year'), findsOneWidget);
+    expect(find.byType(SnackBar), findsNothing);
+    // Only the first launch wrote to the widget.
+    expect(storage.refreshes, 1);
+  });
+
+  testWidgets('a sign tapped during a slow first read stays selected', (
+    tester,
+  ) async {
+    reduceMotion(tester);
+    FakeHomeScreen(tester);
+    final storage = FakeHomeWidgetStorage();
+    final sync = DoorSignWidgetSync(
+      storage: storage,
+      render: (_, _, _) async => Uint8List(0),
     );
-    expect(find.byType(SnackBar), findsOneWidget);
+    await sync.hang(DoorSign.byId('gifts')!);
+    storage.readGate = Completer<void>();
+
+    await tester.pumpWidget(DoorSignApp(sync: sync));
+    await tester.scrollUntilVisible(find.text('Asleep till January 2'), 100);
+    await tester.tap(find.text('Asleep till January 2'));
+    await tester.pump();
+    // The first read finishes after the tap and returns the old sign.
+    storage.readGate!.complete();
+    await tester.pumpAndSettle();
+
+    expect(_checkOn('Asleep till January 2'), findsOneWidget);
+    expect(await sync.current(), DoorSign.byId('asleep'));
   });
 }
+
+/// The check mark in the list tile of the sign titled [title].
+Finder _checkOn(String title) => find.descendant(
+  of: find.widgetWithText(ListTile, title),
+  matching: find.byIcon(Icons.check),
+);
