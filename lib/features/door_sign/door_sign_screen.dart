@@ -29,6 +29,10 @@ class _DoorSignScreenState extends State<DoorSignScreen> {
   StreamSubscription<DoorSign>? _taps;
   late final AppLifecycleListener _lifecycle;
 
+  /// Set once a sign is chosen in the app or on the widget, so a slow
+  /// [_restore] can't put the old sign back over it.
+  bool _chosen = false;
+
   @override
   void initState() {
     super.initState();
@@ -48,7 +52,7 @@ class _DoorSignScreenState extends State<DoorSignScreen> {
 
   Future<void> _restore() async {
     final current = await widget.sync.current();
-    if (!mounted) return;
+    if (!mounted || _chosen) return;
     if (current == null) {
       // First launch: put the default sign on the widget right away.
       await _hang(_sign);
@@ -64,7 +68,10 @@ class _DoorSignScreenState extends State<DoorSignScreen> {
   }
 
   Future<void> _hang(DoorSign sign) async {
-    setState(() => _sign = sign);
+    setState(() {
+      _chosen = true;
+      _sign = sign;
+    });
     try {
       await widget.sync.hang(sign);
     } catch (error, stack) {
@@ -78,10 +85,14 @@ class _DoorSignScreenState extends State<DoorSignScreen> {
     }
   }
 
+  /// The widget already shows [sign], so the app only follows it: the
+  /// preview and the list select it, and nothing is written back.
   void _openedFromWidget(DoorSign sign) {
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(content: Text('Opened from the widget: ${sign.title}')),
-    );
+    if (!mounted) return;
+    setState(() {
+      _chosen = true;
+      _sign = sign;
+    });
   }
 
   @override

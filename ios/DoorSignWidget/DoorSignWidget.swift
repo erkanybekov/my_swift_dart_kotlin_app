@@ -18,7 +18,7 @@ struct DoorSignWidget: Widget {
         .description("The sign you hung in the app.")
         // .systemExtraLarge only shows up on iPad.
         .supportedFamilies([.systemSmall, .systemMedium, .systemLarge, .systemExtraLarge])
-        .contentMarginsDisabled()
+        .contentMarginsDisabledIfAvailable()
     }
 }
 
@@ -26,11 +26,13 @@ struct DoorSignEntry: TimelineEntry {
     let date: Date
     let sign: DoorSignState?
     let image: UIImage?
+    /// The widget gallery or a placeholder: show a sample sign, not the empty state.
+    let isPreview: Bool
 }
 
 struct DoorSignProvider: TimelineProvider {
     func placeholder(in context: Context) -> DoorSignEntry {
-        DoorSignEntry(date: .now, sign: nil, image: nil)
+        DoorSignEntry(date: .now, sign: nil, image: nil, isPreview: true)
     }
 
     func getSnapshot(in context: Context, completion: @escaping (DoorSignEntry) -> Void) {
@@ -48,7 +50,7 @@ struct DoorSignProvider: TimelineProvider {
         let maxPixelSize = max(context.displaySize.width, context.displaySize.height) * 3
         let key = sign?.images[shape(for: context.family)]
         let image = key.flatMap { DoorSignStore.image(key: $0, maxPixelSize: maxPixelSize) }
-        return DoorSignEntry(date: .now, sign: sign, image: image)
+        return DoorSignEntry(date: .now, sign: sign, image: image, isPreview: context.isPreview)
     }
 
     /// The `DoorSignShape` from Dart closest to the family's proportions.
@@ -63,9 +65,13 @@ struct DoorSignProvider: TimelineProvider {
 struct DoorSignView: View {
     let entry: DoorSignEntry
 
+    /// Night sky behind the picture, the top color of the Dart painter.
+    private static let night = Color(red: 0.04, green: 0.12, blue: 0.23)
+
     var body: some View {
         content
-            .containerBackground(for: .widget) { Color(red: 0.04, green: 0.12, blue: 0.23) }
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+            .widgetBackground(Self.night)
             .widgetURL(tapURL)
     }
 
@@ -76,6 +82,8 @@ struct DoorSignView: View {
                 .resizable()
                 .scaledToFill()
                 .accessibilityLabel(sign.title)
+        } else if entry.isPreview {
+            DoorSignSampleView()
         } else {
             VStack(spacing: 6) {
                 Text("🚪").font(.largeTitle)
@@ -96,5 +104,58 @@ struct DoorSignView: View {
             components?.queryItems?.append(URLQueryItem(name: "id", value: sign.signId))
         }
         return components?.url
+    }
+}
+
+/// A native stand-in for the first sign, shown in the widget gallery until the
+/// app has rendered a real picture. The real sign is only ever drawn in Dart.
+struct DoorSignSampleView: View {
+    /// `DoorSign.board` of the "tree" sign in Dart.
+    private static let board = Color(red: 0.118, green: 0.478, blue: 0.275)
+
+    var body: some View {
+        VStack(spacing: 4) {
+            Text("🎄").font(.title)
+            Text("Decorating the tree")
+                .font(.system(.footnote, design: .rounded).weight(.heavy))
+                .foregroundStyle(.white)
+                .multilineTextAlignment(.center)
+                .lineLimit(2)
+                .minimumScaleFactor(0.7)
+        }
+        .padding(10)
+        .frame(maxWidth: .infinity)
+        .background(RoundedRectangle(cornerRadius: 14, style: .continuous).fill(Self.board))
+        .overlay(
+            RoundedRectangle(cornerRadius: 10, style: .continuous)
+                .stroke(Color.white.opacity(0.35), lineWidth: 1.5)
+                .padding(4)
+        )
+        .padding(14)
+    }
+}
+
+// The extension supports iOS 15. Two widget APIs it uses exist only from iOS 17.
+
+private extension View {
+    /// From iOS 17 the widget background must come from `containerBackground`.
+    @ViewBuilder
+    func widgetBackground(_ color: Color) -> some View {
+        if #available(iOS 17.0, *) {
+            containerBackground(for: .widget) { color }
+        } else {
+            background(color)
+        }
+    }
+}
+
+private extension WidgetConfiguration {
+    /// Widgets before iOS 17 have no content margins to turn off.
+    func contentMarginsDisabledIfAvailable() -> some WidgetConfiguration {
+        if #available(iOS 17.0, *) {
+            return contentMarginsDisabled()
+        } else {
+            return self
+        }
     }
 }
