@@ -1,8 +1,13 @@
 /// Data contract between the app and the native door sign widgets.
 ///
-/// Change it only together with `ios/DoorSignWidget/DoorSignStore.swift` and
-/// `android/app/src/main/kotlin/com/example/my_swift_dart_kotlin_app/widget/DoorSignWidgetProvider.kt`.
+/// Change it only together with `ios/DoorSignWidget/DoorSignStore.swift`,
+/// `ios/Runner/AppDelegate.swift`,
+/// `android/app/src/main/kotlin/com/example/my_swift_dart_kotlin_app/MainActivity.kt`
+/// and `android/app/src/main/kotlin/com/example/my_swift_dart_kotlin_app/widget/DoorSignWidgetProvider.kt`.
 abstract final class DoorSignWidgetContract {
+  /// Our own method channel, see `DoorSignHomeScreen`.
+  static const homeScreenChannel = 'door_sign/home_screen';
+
   /// Storage key of the JSON document below.
   static const stateKey = 'door_sign_state';
 
@@ -41,18 +46,32 @@ abstract final class DoorSignWidgetContract {
 ///
 /// `images` maps a `DoorSignShape` name to a storage key, whose value is the
 /// absolute path of that PNG. Each widget picks the shape closest to its own.
+///
+/// `layers` is optional and only written on Android: the animated widget
+/// (Android 16+) draws them on top of each other and moves the snow and the
+/// board itself.
+///
+/// ```json
+/// "layers": {
+///   "scene": {"square": "door_sign_scene_square", "wide": "...", "tall": "..."},
+///   "snow": "door_sign_snow",
+///   "board": "door_sign_tree_board"
+/// }
+/// ```
 class DoorSignWidgetState {
   const DoorSignWidgetState({
     required this.signId,
     required this.title,
     required this.images,
     required this.updatedAt,
+    this.layers,
   });
 
   final String signId;
   final String title;
   final Map<String, String> images;
   final DateTime updatedAt;
+  final DoorSignWidgetLayers? layers;
 
   Map<String, Object?> toJson() => {
     'version': DoorSignWidgetContract.schemaVersion,
@@ -61,6 +80,12 @@ class DoorSignWidgetState {
       'title': title,
       'images': images,
       'updatedAt': updatedAt.millisecondsSinceEpoch,
+      if (layers case final layers?)
+        'layers': {
+          'scene': layers.scene,
+          'snow': layers.snow,
+          'board': layers.board,
+        },
     },
   };
 
@@ -78,13 +103,50 @@ class DoorSignWidgetState {
       return DoorSignWidgetState(
         signId: signId,
         title: title,
-        images: {
-          for (final MapEntry(:key, :value) in images.entries)
-            if (value is String) key: value,
-        },
+        images: _strings(images),
         updatedAt: .fromMillisecondsSinceEpoch(updatedAt),
+        layers: switch (json) {
+          {
+            'sign': {
+              'layers': {
+                'scene': final Map<String, Object?> scene,
+                'snow': final String snow,
+                'board': final String board,
+              },
+            },
+          } =>
+            DoorSignWidgetLayers(
+              scene: _strings(scene),
+              snow: snow,
+              board: board,
+            ),
+          _ => null,
+        },
       );
     }
     return null;
   }
+
+  static Map<String, String> _strings(Map<String, Object?> map) => {
+    for (final MapEntry(:key, :value) in map.entries)
+      if (value is String) key: value,
+  };
+}
+
+/// Storage keys of the separate picture layers for the animated widget.
+class DoorSignWidgetLayers {
+  const DoorSignWidgetLayers({
+    required this.scene,
+    required this.snow,
+    required this.board,
+  });
+
+  /// `DoorSignShape` name to the key of the `DoorSignLayer.scene` PNG.
+  final Map<String, String> scene;
+
+  /// Key of the square `DoorSignLayer.snow` tile.
+  final String snow;
+
+  /// Key of the square `DoorSignLayer.board` PNG.
+  final String board;
 }

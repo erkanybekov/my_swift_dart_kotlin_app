@@ -8,6 +8,7 @@ import android.content.SharedPreferences
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.net.Uri
+import android.os.Build
 import android.os.Bundle
 import android.view.View
 import android.widget.RemoteViews
@@ -23,7 +24,15 @@ import org.json.JSONObject
  * The sign the app last hung on the home screen. [images] maps a shape
  * ("square", "wide", "tall") to the storage key of its PNG.
  */
-data class DoorSignState(val signId: String, val title: String, val images: Map<String, String>) {
+data class DoorSignState(
+    val signId: String,
+    val title: String,
+    val images: Map<String, String>,
+    val layers: Layers?,
+) {
+    /** Storage keys of the separate layers for the animated widget (Android 16+). */
+    data class Layers(val scene: Map<String, String>, val snow: String, val board: String)
+
     companion object {
         // Mirrors DoorSignWidgetContract in Dart; change both sides together.
         private const val STATE_KEY = "door_sign_state"
@@ -36,12 +45,16 @@ data class DoorSignState(val signId: String, val title: String, val images: Map<
                 val json = JSONObject(raw)
                 if (json.optInt("version") != SCHEMA_VERSION) return null
                 val sign = json.getJSONObject("sign")
-                val images = sign.getJSONObject("images").let { o -> o.keys().asSequence().associateWith(o::getString) }
-                DoorSignState(sign.getString("id"), sign.getString("title"), images)
+                val layers = sign.optJSONObject("layers")?.let {
+                    Layers(it.getJSONObject("scene").strings(), it.getString("snow"), it.getString("board"))
+                }
+                DoorSignState(sign.getString("id"), sign.getString("title"), sign.getJSONObject("images").strings(), layers)
             } catch (e: JSONException) {
                 null
             }
         }
+
+        private fun JSONObject.strings() = keys().asSequence().associateWith(::getString)
     }
 }
 
@@ -61,25 +74,70 @@ class DoorSignWidgetProvider : HomeWidgetProvider() {
 
         appWidgetIds.forEach { appWidgetId ->
             val size = WidgetSize.of(context, appWidgetManager.getAppWidgetOptions(appWidgetId))
-            // home_widget stores the absolute path of the PNG under its key.
-            val image = sign?.images?.get(size.shape)
-                ?.let { widgetData.getString(it, null) }
-                ?.let { decode(it, size.maxPixels) }
-            val views = RemoteViews(context.packageName, R.layout.door_sign_widget).apply {
-                if (sign != null && image != null) {
-                    setImageViewBitmap(R.id.door_sign_image, image)
-                    setContentDescription(R.id.door_sign_image, sign.title)
-                    setViewVisibility(R.id.door_sign_image, View.VISIBLE)
-                    setViewVisibility(R.id.door_sign_empty, View.GONE)
-                } else {
-                    setViewVisibility(R.id.door_sign_image, View.GONE)
-                    setViewVisibility(R.id.door_sign_empty, View.VISIBLE)
-                }
-                setOnClickPendingIntent(android.R.id.background, tapIntent(context, appWidgetId, sign?.signId))
-            }
+            val tap = tapIntent(context, appWidgetId, sign?.signId)
+            val views = animatedViews(context, widgetData, sign, size, tap)
+                ?: stillViews(context, widgetData, sign, size, tap)
             appWidgetManager.updateAppWidget(appWidgetId, views)
         }
     }
+
+    /** The still picture in a classic layout: every Android version. */
+    private fun stillViews(
+        context: Context,
+        widgetData: SharedPreferences,
+        sign: DoorSignState?,
+        size: WidgetSize,
+        tap: PendingIntent,
+    ): RemoteViews {
+        val image = sign?.images?.get(size.shape)?.let { load(widgetData, it, size.maxPixels) }
+        return RemoteViews(context.packageName, R.layout.door_sign_widget).apply {
+            if (sign != null && image != null) {
+                setImageViewBitmap(R.id.door_sign_image, image)
+                setContentDescription(R.id.door_sign_image, sign.title)
+                setViewVisibility(R.id.door_sign_image, View.VISIBLE)
+                setViewVisibility(R.id.door_sign_empty, View.GONE)
+            } else {
+                setViewVisibility(R.id.door_sign_image, View.GONE)
+                setViewVisibility(R.id.door_sign_empty, View.VISIBLE)
+            }
+            setOnClickPendingIntent(android.R.id.background, tap)
+        }
+    }
+
+    /**
+     * The swaying sign and falling snow: Android 16+ only, and only once the app has
+     * written the layers and the launcher has reported the widget's size.
+     */
+    private fun animatedViews(
+        context: Context,
+        widgetData: SharedPreferences,
+        sign: DoorSignState?,
+        size: WidgetSize,
+        tap: PendingIntent,
+    ): RemoteViews? {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.BAKLAVA) return null
+        val layers = sign?.layers ?: return null
+        if (size.widthPx == 0) return null
+        val side = minOf(size.widthPx, size.heightPx)
+        val scene = layers.scene[size.shape]?.let { load(widgetData, it, size.maxPixels) } ?: return null
+        val snow = load(widgetData, layers.snow, side) ?: return null
+        val board = load(widgetData, layers.board, side) ?: return null
+        return AnimatedDoorSign.views(
+            width = size.widthPx,
+            height = size.heightPx,
+            density = context.resources.displayMetrics.density,
+            cornerRadius = context.resources.getDimension(android.R.dimen.system_app_widget_background_radius),
+            scene = scene,
+            snow = snow,
+            board = board,
+            title = sign.title,
+            tap = tap,
+        )
+    }
+
+    // home_widget stores the absolute path of each PNG under its key.
+    private fun load(widgetData: SharedPreferences, key: String, maxPixels: Int): Bitmap? =
+        widgetData.getString(key, null)?.let { decode(it, maxPixels) }
 
     // The user resized the widget: redraw it with the picture for its new shape.
     override fun onAppWidgetOptionsChanged(
@@ -124,22 +182,27 @@ class DoorSignWidgetProvider : HomeWidgetProvider() {
     }
 }
 
-/** The widget's current size: which picture fits it, and its longer side in pixels. */
-private data class WidgetSize(val shape: String, val maxPixels: Int) {
+/**
+ * The widget's current size: which picture fits it, its longer side in pixels, and
+ * its width and height in pixels (0 while unknown).
+ */
+private data class WidgetSize(val shape: String, val maxPixels: Int, val widthPx: Int, val heightPx: Int) {
     companion object {
         fun of(context: Context, options: Bundle): WidgetSize {
             // In portrait the widget is min width wide and max height tall.
             val width = options.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_WIDTH)
             val height = options.getInt(AppWidgetManager.OPTION_APPWIDGET_MAX_HEIGHT)
             // Options are 0 until the launcher reports a size.
-            if (width == 0 || height == 0) return WidgetSize("square", Int.MAX_VALUE)
+            if (width == 0 || height == 0) return WidgetSize("square", Int.MAX_VALUE, 0, 0)
             val shape = when {
                 width >= height * 1.5 -> "wide"
                 height >= width * 1.5 -> "tall"
                 else -> "square"
             }
             val density = context.resources.displayMetrics.density
-            return WidgetSize(shape, (maxOf(width, height) * density).toInt())
+            val widthPx = (width * density).toInt()
+            val heightPx = (height * density).toInt()
+            return WidgetSize(shape, maxOf(widthPx, heightPx), widthPx, heightPx)
         }
     }
 }

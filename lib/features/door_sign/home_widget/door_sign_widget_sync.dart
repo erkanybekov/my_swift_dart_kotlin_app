@@ -74,11 +74,27 @@ final class HomeWidgetPluginStorage implements HomeWidgetStorage {
 final class DoorSignWidgetSync {
   DoorSignWidgetSync({
     this.storage = const HomeWidgetPluginStorage(),
-    this.render = renderDoorSignPng,
-  });
+    this.render = _render,
+    bool? writeLayers,
+  }) : writeLayers = writeLayers ?? defaultTargetPlatform == .android;
 
   final HomeWidgetStorage storage;
-  final Future<Uint8List> Function(DoorSign sign, DoorSignShape shape) render;
+  final Future<Uint8List> Function(
+    DoorSign sign,
+    DoorSignShape shape,
+    DoorSignLayer layer,
+  )
+  render;
+
+  /// Whether to also write the separate layers for the animated widget.
+  /// Only Android 16+ can animate a home screen widget.
+  final bool writeLayers;
+
+  static Future<Uint8List> _render(
+    DoorSign sign,
+    DoorSignShape shape,
+    DoorSignLayer layer,
+  ) => renderDoorSignPng(sign, shape, layer: layer);
 
   Future<void> _queue = Future<void>.value();
 
@@ -101,17 +117,43 @@ final class DoorSignWidgetSync {
   /// Writes run one at a time. Without the queue, two quick taps could finish
   /// out of order and leave the older sign on the home screen.
   Future<void> hang(DoorSign sign) => _enqueue(() async {
-    final images = <String, String>{};
-    for (final shape in DoorSignShape.values) {
-      final key = 'door_sign_${sign.id}_${shape.name}';
-      await storage.writePng(key, await render(sign, shape));
-      images[shape.name] = key;
+    Future<String> write(
+      String key,
+      DoorSignShape shape,
+      DoorSignLayer layer,
+    ) async {
+      await storage.writePng(key, await render(sign, shape, layer));
+      return key;
     }
+
+    final images = {
+      for (final shape in DoorSignShape.values)
+        shape.name: await write(
+          'door_sign_${sign.id}_${shape.name}',
+          shape,
+          .all,
+        ),
+    };
+    final layers = writeLayers
+        ? DoorSignWidgetLayers(
+            scene: {
+              for (final shape in DoorSignShape.values)
+                shape.name: await write(
+                  'door_sign_scene_${shape.name}',
+                  shape,
+                  .scene,
+                ),
+            },
+            snow: await write('door_sign_snow', .square, .snow),
+            board: await write('door_sign_${sign.id}_board', .square, .board),
+          )
+        : null;
     final state = DoorSignWidgetState(
       signId: sign.id,
       title: sign.title,
       images: images,
       updatedAt: .now(),
+      layers: layers,
     );
     await storage.writeString(
       DoorSignWidgetContract.stateKey,

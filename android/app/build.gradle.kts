@@ -47,3 +47,10 @@ kotlin {
 flutter {
     source = "../.."
 }
+
+dependencies {
+    // Remote Compose: the document format that Android 16+ widgets can animate with.
+    // Same version as Glance 1.3.0-alpha02 ships with. Still alpha, and its writer API
+    // is still marked library-internal (see AnimatedDoorSign.kt).
+    implementation("androidx.compose.remote:remote-creation:1.0.0-alpha14")
+}

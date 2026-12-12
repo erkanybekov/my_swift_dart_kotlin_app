@@ -49,7 +49,8 @@ void main() {
       final storage = FakeHomeWidgetStorage();
       final sync = DoorSignWidgetSync(
         storage: storage,
-        render: (_, shape) async => Uint8List.fromList([shape.index]),
+        render: (_, shape, _) async => Uint8List.fromList([shape.index]),
+        writeLayers: false,
       );
 
       await sync.hang(tree);
@@ -69,6 +70,40 @@ void main() {
       });
       expect(storage.refreshes, 1);
       expect(await sync.current(), tree);
+      expect(state?.layers, isNull);
+    });
+
+    test('also writes the layers for the animated Android widget', () async {
+      final storage = FakeHomeWidgetStorage();
+      final sync = DoorSignWidgetSync(
+        storage: storage,
+        render: (_, shape, layer) async =>
+            Uint8List.fromList([layer.index, shape.index]),
+        writeLayers: true,
+      );
+
+      await sync.hang(tree);
+
+      expect(storage.pngs, {
+        'door_sign_tree_square': [0, 0],
+        'door_sign_tree_wide': [0, 1],
+        'door_sign_tree_tall': [0, 2],
+        'door_sign_scene_square': [1, 0],
+        'door_sign_scene_wide': [1, 1],
+        'door_sign_scene_tall': [1, 2],
+        'door_sign_snow': [2, 0],
+        'door_sign_tree_board': [3, 0],
+      });
+      final layers = DoorSignWidgetState.fromJson(
+        jsonDecode(storage.strings[DoorSignWidgetContract.stateKey]!),
+      )?.layers;
+      expect(layers?.scene, {
+        'square': 'door_sign_scene_square',
+        'wide': 'door_sign_scene_wide',
+        'tall': 'door_sign_scene_tall',
+      });
+      expect(layers?.snow, 'door_sign_snow');
+      expect(layers?.board, 'door_sign_tree_board');
     });
 
     test(
@@ -78,7 +113,7 @@ void main() {
         final slowTree = Completer<Uint8List>();
         final sync = DoorSignWidgetSync(
           storage: storage,
-          render: (sign, _) =>
+          render: (sign, _, _) =>
               sign == tree ? slowTree.future : Future.value(Uint8List(0)),
         );
 
@@ -95,7 +130,7 @@ void main() {
       final storage = FakeHomeWidgetStorage();
       final sync = DoorSignWidgetSync(
         storage: storage,
-        render: (sign, _) => sign == tree
+        render: (sign, _, _) => sign == tree
             ? Future.error(StateError('render failed'))
             : Future.value(Uint8List(0)),
       );

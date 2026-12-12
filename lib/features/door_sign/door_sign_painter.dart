@@ -6,20 +6,54 @@ import 'package:flutter/rendering.dart';
 
 import 'door_sign.dart';
 
+/// Which part of the picture [DoorSignPainter] paints.
+///
+/// The app and the still widgets use [all]. The animated Android widget gets
+/// the other three as separate PNGs and moves them itself.
+enum DoorSignLayer {
+  /// The whole still picture.
+  all,
+
+  /// Sky, snow drift and garland: everything that never moves.
+  scene,
+
+  /// Snowflakes on a transparent tile that repeats vertically.
+  snow,
+
+  /// Ropes, board, emoji, title and nail on a transparent background.
+  board,
+}
+
 /// Draws a festive door sign.
 ///
 /// The app preview and the home screen widget use this one painter, so both
 /// show exactly the same picture. Native code never draws the sign.
 class DoorSignPainter extends CustomPainter {
-  const DoorSignPainter(this.sign);
+  const DoorSignPainter(
+    this.sign, {
+    this.swing = 0,
+    this.snowfall = 0,
+    this.layer = .all,
+  });
 
   final DoorSign sign;
+
+  final DoorSignLayer layer;
+
+  /// Angle of the board around its nail, in radians. The app animates it;
+  /// the widget PNG hangs straight.
+  final double swing;
+
+  /// How far the snow has fallen, from 0 to 1 for one seamless loop. The app
+  /// animates it; the widget PNG is the frame at 0.
+  final double snowfall;
 
   /// Side of the board's square design in logical pixels. The painter scales
   /// it to the shorter side of the canvas and keeps it centered; the sky, snow
   /// and garland stretch to fill the rest, so any widget shape works.
   static const designSize = 300.0;
 
+  static const _nail = Offset(150, 66);
   static const _snow = Color(0xFFF4F8FF);
   static const _bulbColors = [
     Color(0xFFFF4D4D),
@@ -41,14 +75,29 @@ class DoorSignPainter extends CustomPainter {
       ..save()
       ..scale(scale)
       ..translate(-sky.left, -sky.top);
-    _paintNight(canvas, sky);
-    _paintGarland(canvas, sky);
-    _paintBoard(canvas);
-    _paintText(canvas);
+    if (layer == .all || layer == .scene) {
+      _paintSky(canvas, sky);
+      if (layer == .all) _paintFlakes(canvas, sky, tile: false);
+      _paintDrift(canvas, sky);
+      _paintGarland(canvas, sky);
+    }
+    if (layer == .snow) _paintFlakes(canvas, sky, tile: true);
+    if (layer == .all || layer == .board) {
+      canvas
+        ..save()
+        ..translate(_nail.dx, _nail.dy)
+        ..rotate(swing)
+        ..translate(-_nail.dx, -_nail.dy);
+      _paintBoard(canvas);
+      _paintText(canvas);
+      canvas
+        ..restore()
+        ..drawCircle(_nail, 4.5, Paint()..color = const Color(0xFFB8C0CC));
+    }
     canvas.restore();
   }
 
-  void _paintNight(Canvas canvas, Rect sky) {
+  void _paintSky(Canvas canvas, Rect sky) {
     canvas.drawRect(
       sky,
       Paint()
@@ -57,24 +106,36 @@ class DoorSignPainter extends CustomPainter {
           Color(0xFF24466F),
         ]),
     );
+  }
 
+  /// With [tile], the flakes stay clear of the top and bottom edges, so the
+  /// picture repeats vertically without a seam.
+  void _paintFlakes(Canvas canvas, Rect sky, {required bool tile}) {
     // A fixed seed keeps the snowflakes in place between redraws.
     final random = math.Random(2027);
     final flake = Paint();
     final flakes = (45 * sky.width * sky.height / (designSize * designSize))
         .round();
+    final fall = tile ? sky.height : sky.height - 10;
     for (var i = 0; i < flakes; i++) {
-      flake.color = _snow.withValues(alpha: 0.35 + random.nextDouble() * 0.5);
+      final alpha = 0.35 + random.nextDouble() * 0.5;
+      final x = random.nextDouble() * sky.width;
+      var y = random.nextDouble() * fall;
+      final radius = 0.8 + random.nextDouble() * 1.8;
+      if (tile) y = y.clamp(3, fall - 3);
+      // Bigger flakes are closer, so they fall twice as fast. Whole loops
+      // per cycle keep the animation seamless when it repeats.
+      final loops = radius < 1.7 ? 1 : 2;
+      flake.color = _snow.withValues(alpha: alpha);
       canvas.drawCircle(
-        Offset(
-          sky.left + random.nextDouble() * sky.width,
-          sky.top + random.nextDouble() * (sky.height - 10),
-        ),
-        0.8 + random.nextDouble() * 1.8,
+        Offset(sky.left + x, sky.top + (y + snowfall * loops * fall) % fall),
+        radius,
         flake,
       );
     }
+  }
 
+  void _paintDrift(Canvas canvas, Rect sky) {
     final x = sky.left, w = sky.width, bottom = sky.bottom;
     final drift = Path()
       ..moveTo(x, bottom - 16)
@@ -130,15 +191,13 @@ class DoorSignPainter extends CustomPainter {
   }
 
   void _paintBoard(Canvas canvas) {
-    const nail = Offset(150, 66);
     final rope = Paint()
       ..color = const Color(0xFFE2CFA6)
       ..strokeWidth = 2.5
       ..strokeCap = StrokeCap.round;
     canvas
-      ..drawLine(nail, const Offset(72, 112), rope)
-      ..drawLine(nail, const Offset(228, 112), rope)
-      ..drawCircle(nail, 4.5, Paint()..color = const Color(0xFFB8C0CC));
+      ..drawLine(_nail, const Offset(72, 112), rope)
+      ..drawLine(_nail, const Offset(228, 112), rope);
 
     final board = RRect.fromLTRBR(26, 106, 274, 262, const Radius.circular(24));
     canvas
@@ -206,7 +265,11 @@ class DoorSignPainter extends CustomPainter {
   }
 
   @override
-  bool shouldRepaint(DoorSignPainter oldDelegate) => oldDelegate.sign != sign;
+  bool shouldRepaint(DoorSignPainter oldDelegate) =>
+      oldDelegate.sign != sign ||
+      oldDelegate.swing != swing ||
+      oldDelegate.snowfall != snowfall ||
+      oldDelegate.layer != layer;
 }
 
 /// The picture shapes the widgets choose from, in design units.
@@ -231,11 +294,12 @@ enum DoorSignShape {
 Future<Uint8List> renderDoorSignPng(
   DoorSign sign,
   DoorSignShape shape, {
+  DoorSignLayer layer = .all,
   double pixelRatio = 3,
 }) async {
   final size = shape.size * pixelRatio;
   final recorder = ui.PictureRecorder();
-  DoorSignPainter(sign).paint(Canvas(recorder), size);
+  DoorSignPainter(sign, layer: layer).paint(Canvas(recorder), size);
   final picture = recorder.endRecording();
   final image = await picture.toImage(size.width.round(), size.height.round());
   try {

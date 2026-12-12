@@ -6,14 +6,17 @@ import 'package:my_swift_dart_kotlin_app/features/door_sign/door_sign.dart';
 import 'package:my_swift_dart_kotlin_app/features/door_sign/home_widget/door_sign_widget_sync.dart';
 import 'package:my_swift_dart_kotlin_app/main.dart';
 
+import 'features/door_sign/fake_home_screen.dart';
 import 'features/door_sign/fake_home_widget_storage.dart';
 
 void main() {
   testWidgets('tapping a sign hangs it on the widget', (tester) async {
+    reduceMotion(tester);
+    FakeHomeScreen(tester);
     final storage = FakeHomeWidgetStorage();
     final sync = DoorSignWidgetSync(
       storage: storage,
-      render: (_, _) async => Uint8List(0),
+      render: (_, _, _) async => Uint8List(0),
     );
 
     await tester.pumpWidget(DoorSignApp(sync: sync));
@@ -21,6 +24,7 @@ void main() {
     // First launch hangs the default sign.
     expect(await sync.current(), DoorSign.all.first);
 
+    await tester.scrollUntilVisible(find.text('Asleep till January 2'), 100);
     await tester.tap(find.text('Asleep till January 2'));
     await tester.pumpAndSettle();
 
@@ -29,12 +33,14 @@ void main() {
   });
 
   testWidgets('a widget tap shows which sign opened the app', (tester) async {
+    reduceMotion(tester);
+    FakeHomeScreen(tester);
     final storage = FakeHomeWidgetStorage();
     await tester.pumpWidget(
       DoorSignApp(
         sync: DoorSignWidgetSync(
           storage: storage,
-          render: (_, _) async => Uint8List(0),
+          render: (_, _, _) async => Uint8List(0),
         ),
       ),
     );
