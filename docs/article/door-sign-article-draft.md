@@ -30,7 +30,9 @@ DRAFT for Medium. Before publishing:
 6. Step 9 (iOS snow) uses WidgetKit's undocumented `_clockHandRotationEffect`
    through a patched interface (ios/DoorSignWidget/expose_clock_hand.sh).
    Recheck on the current iOS right before publishing; the GIF is
-   screenshots/ios-widget-animated.gif (.mp4 is the full-screen source).
+   screenshots/ios-widget-animated.gif (600 px, 10 s, seamless loop, the
+   same "Decorating the tree" sign as the Android GIF; .mp4 is the
+   full-screen source).
 
 Images: each `<!-- image: path | caption: ... -->` line becomes an image in
 the Medium version.
@@ -54,6 +56,8 @@ January 2"), and it hangs on the home screen of your iPhone and your Android
 phone. Tap it, and the app opens.
 
 <!-- image: screenshots/android-widget-animated.gif | caption: The door sign on an Android 16 home screen. Dart painted every pixel; the system moves them. -->
+
+<!-- image: screenshots/ios-widget-animated.gif | caption: The same sign on an iPhone with iOS 27. Here only the snow moves, and only through a hack (Step 9). -->
 
 The demo is deliberately tiny, so the pattern and the mistakes are what you
 see. Everything is Flutter for the app, Swift for WidgetKit and Kotlin for the
@@ -859,7 +863,7 @@ There is also a simpler variant, `_clockHandRotationEffect(_:in:anchor:)`. It
 compiled, linked, and left the view standing still on iOS 27. Only the one
 with an explicit `DatePublisher` turned.
 
-<!-- image: screenshots/ios-widget-animated.gif | caption: The same snow on iOS 27, through an undocumented clock hand modifier. -->
+<!-- image: screenshots/ios-widget-animated.gif | caption: The snow on iOS 27 rides an undocumented clock hand modifier. The board can't swing. -->
 
 This is a hack, and I'm calling it one. An undocumented API can change or
 disappear in any iOS release, and App Review may reject an app that calls it.

@@ -17,6 +17,8 @@ phone. Tap it, and the app opens.
 
 [IMAGE screenshots/android-widget-animated.gif | caption: The door sign on an Android 16 home screen. Dart painted every pixel; the system moves them.]
 
+[IMAGE screenshots/ios-widget-animated.gif | caption: The same sign on an iPhone with iOS 27. Here only the snow moves, and only through a hack (Step 9).]
+
 The demo is deliberately tiny, so the pattern and the mistakes are what you
 see. Everything is Flutter for the app, Swift for WidgetKit and Kotlin for the
 Android App Widget, glued together by
@@ -802,7 +804,7 @@ There is also a simpler variant, `_clockHandRotationEffect(_:in:anchor:)`. It
 compiled, linked, and left the view standing still on iOS 27. Only the one
 with an explicit `DatePublisher` turned.
 
-[IMAGE screenshots/ios-widget-animated.gif | caption: The same snow on iOS 27, through an undocumented clock hand modifier.]
+[IMAGE screenshots/ios-widget-animated.gif | caption: The snow on iOS 27 rides an undocumented clock hand modifier. The board can't swing.]
 
 This is a hack, and I'm calling it one. An undocumented API can change or
 disappear in any iOS release, and App Review may reject an app that calls it.
