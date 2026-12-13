@@ -814,7 +814,8 @@ Apple, SwiftUI team, please take a look. Android 16 opened a public door for
 animated widgets in the platform (`RemoteViews.DrawInstructions`), and Google
 showed them on stage at I/O. On iOS, a little falling snow takes an
 undocumented modifier and a patched module interface. Widgets deserve a public
-way to move.
+way to move. I filed it as a suggestion, FB25967435. If you want this too,
+file your own feedback and mention that number: every duplicate helps.
 
 ## Shipping: the extension is a second product
 
