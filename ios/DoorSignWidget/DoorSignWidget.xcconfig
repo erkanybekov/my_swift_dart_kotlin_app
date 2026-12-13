@@ -1,3 +1,7 @@
 // The extension must have the app's version, which Flutter writes into Generated.xcconfig.
 // App Store Connect warns when an extension's version differs from its app's.
 #include "../Flutter/Generated.xcconfig"
+
+// A copy of WidgetKit's interface with `_clockHandRotationEffect` added,
+// written by the "Expose clock hand rotation" build phase (expose_clock_hand.sh).
+SWIFT_INCLUDE_PATHS = $(inherited) $(DERIVED_FILE_DIR)/WidgetKitSPI

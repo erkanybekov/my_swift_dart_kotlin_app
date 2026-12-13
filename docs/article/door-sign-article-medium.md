@@ -1,47 +1,52 @@
-# AI devalued writing code. Here is a home screen widget in Dart, Swift and Kotlin that I only asked for
+# Flutter Home Screen Widgets on iOS and Android: 11 Mistakes I Made Shipping One
 
-At work I built a **My QR** home screen widget: a payment QR on the iPhone and
-Android home screen, without opening the app. The widget is a few hundred
-lines. Getting there took a data contract in three languages, a second signed
-iOS target, new provisioning profiles, and a CI pipeline that suddenly had to
-sign two bundles.
+#### A payment QR widget at work, rebuilt as a door sign in Dart, Swift and Kotlin
 
-I can't show that code, so I rebuilt the same architecture on something small
+At work I shipped **My QR**, a home screen widget that shows a payment QR on
+the iPhone and Android home screen without opening the app. The widget itself
+is a few hundred lines. The work around it took two days: a data contract in
+three languages, a second signed iOS target, new provisioning profiles and a
+CI pipeline that had to sign two bundles. Here it is in the company's reel:
+https://www.instagram.com/reel/DghkmvpuUiZ/
+
+I can't show that code, so here is the same architecture on something small
 and seasonal: a **door sign** for your home screen. You pick a sign in the
 app ("Decorating the tree", "Wrapping gifts. Don't peek!", "Asleep till
 January 2"), and it hangs on the home screen of your iPhone and your Android
 phone. Tap it, and the app opens.
 
-Here is the twist: I didn't write this one. I described it to an AI, and it
-wrote the Dart, the Swift, the Kotlin and the tests, built them, and ran into
-one of my old mistakes all by itself. My part was saying what I wanted, and
-once saying "stop": our first idea grew into a widget that computes a real
-mountain horizon from satellite elevation data. A widget should be light.
-
-So this article is two stories. The technical one: how a Flutter home screen
-widget works on iOS and Android, and every mistake I made shipping one. The
-other one is at the end.
+[IMAGE screenshots/android-widget-animated.gif | caption: The door sign on an Android 16 home screen. Dart painted every pixel; the system moves them.]
 
 The demo is deliberately tiny, so the pattern and the mistakes are what you
 see. Everything is Flutter for the app, Swift for WidgetKit and Kotlin for the
 Android App Widget, glued together by
 [`home_widget`](https://pub.dev/packages/home_widget) and one method channel
-of our own.
-
-[IMAGE screenshots/android-widget-animated.gif | caption: The door sign on an Android 16 home screen. Dart painted every pixel; the system moves them.]
+of our own. Below is the architecture, then every mistake I made shipping it,
+each with its symptom, cause and fix, and a cheat sheet at the end.
 
 ## The pattern in one picture
 
 ```text
 Flutter app (Dart)
-  picks a sign --> paints a PNG (same painter as the app preview)
-       |
-       v
-  home_widget --writes JSON + PNG--> shared storage --read on redraw--> native widget
-       |                              iOS:     App Group (UserDefaults + files)    iOS:     WidgetKit extension
-       +--updateWidget()-----------> Android: SharedPreferences + app files       Android: AppWidgetProvider
-
-tap on the widget --> doorsign://sign?id=tree --> the app opens
+  you pick a sign
+  Dart paints a PNG (same painter as the preview)
+      |
+      | home_widget writes JSON + PNG
+      v
+Shared storage
+  iOS: App Group (UserDefaults + files)
+  Android: SharedPreferences + app files
+      |
+      | updateWidget(): redraw now
+      v
+Native widget
+  iOS: WidgetKit extension
+  Android: AppWidgetProvider
+  reads the JSON, shows the PNG
+      |
+      | tap: doorsign://sign?id=tree
+      v
+The app opens on that sign
 ```
 
 Four rules shape everything:
@@ -71,11 +76,9 @@ enum DoorSignShape {
   square(Size(300, 300)),
   wide(Size(600, 300)),
   tall(Size(300, 600));
-
   const DoorSignShape(this.size);
   final Size size;
 }
-
 Future<Uint8List> renderDoorSignPng(
   DoorSign sign,
   DoorSignShape shape, {
@@ -104,14 +107,14 @@ to get a module wrong.
 ### Motion lives in the app, the widget gets the still frame
 
 A classic home screen widget can't run an animation loop. WidgetKit renders
-your view once and archives it. Since iOS 17 it can animate the change between
-two timeline entries with a short transition, and that's it. Android's
-`RemoteViews` are a static layout too.
+your view once and archives it. Since iOS 17 it animates changes: a new
+timeline entry or a tap on a button in an interactive widget plays a short
+SwiftUI transition, and timer text ticks on its own. Android's `RemoteViews`
+are a static layout too.
 
-Android is starting to change that: on Android 16 a widget can carry its own
-animation, and the system plays it without waking the app. That got its own
-step, Step 8. iOS has nothing
-like it yet.
+Android 16 changes that: a widget can carry its own animation, and the system
+plays it without waking the app (Step 8). iOS has no public API for it; Step 9
+makes the snow fall anyway, through a hack.
 
 So the motion goes first where it runs everywhere, the app, and it costs the
 painter two numbers:
@@ -131,12 +134,15 @@ static final _spring = SpringDescription.withDampingRatio(
   stiffness: 30,
   ratio: 0.15, // lightly damped: a few swings, then still
 );
-
-// Hung slightly tilted, the board swings back to rest.
+// When a new sign is hung, it starts slightly tilted and swings back to rest.
 _swing.animateWith(SpringSimulation(_spring, 0.3, 0, 0));
-
 // Every frame:
-DoorSignPainter(sign, swing: _swing.value, snowfall: _snowfall.value)
+ListenableBuilder(
+  listenable: Listenable.merge([_swing, _snowfall]),
+  builder: (context, _) => CustomPaint(
+    painter: DoorSignPainter(sign, swing: _swing.value, snowfall: _snowfall.value),
+  ),
+)
 ```
 
 The widget PNG is `DoorSignPainter(sign)`: both numbers at zero. The app also
@@ -174,9 +180,10 @@ All names that must match across languages live in one Dart file, which points
 at its Swift and Kotlin mirrors:
 
 ```dart
-/// Change it only together with `ios/DoorSignWidget/DoorSignStore.swift` and
-/// `android/.../widget/DoorSignWidgetProvider.kt`.
+/// Change it only together with `DoorSignStore.swift`, `AppDelegate.swift`,
+/// `MainActivity.kt` and `DoorSignWidgetProvider.kt`.
 abstract final class DoorSignWidgetContract {
+  static const homeScreenChannel = 'door_sign/home_screen';
   static const stateKey = 'door_sign_state';
   static const schemaVersion = 1;
   static const iOSAppGroupId = 'group.com.example.mySwiftDartKotlinApp';
@@ -187,9 +194,27 @@ abstract final class DoorSignWidgetContract {
 ```
 
 Every one of these strings is a bug waiting to happen. Two of them, the App
-Group and the Android provider name, show up in the mistakes below.
+Group and the Android provider name, show up in the mistakes below; the
+channel name comes back in Step 7.
 
 ## Step 3. Write, then redraw, one write at a time
+
+Every time you pick a sign, the app renders the PNGs, writes the JSON and asks
+the widgets to redraw. Simple, until two of those run at once.
+
+### Mistake: two writes, the older one wins
+
+**Symptom.** Tap two signs quickly, and sometimes the widget keeps the
+*first* one.
+
+**Cause.** Each write is several `await`s: render, save the file, save the
+JSON, redraw. Two calls interleave, and whichever render finishes last writes
+last, even if the user tapped it first. In the QR app the two writers were the
+QR screen and the sync after sign-in, both doing read-modify-write on the same
+JSON.
+
+**Fix.** A process-wide queue: each write starts only after the previous one
+finished.
 
 ```dart
 Future<void> hang(DoorSign sign) => _enqueue(() async {
@@ -208,7 +233,6 @@ Future<void> hang(DoorSign sign) => _enqueue(() async {
   await storage.writeString(DoorSignWidgetContract.stateKey, jsonEncode(state.toJson()));
   await storage.refreshWidgets(); // HomeWidget.updateWidget(...)
 });
-
 Future<void> _enqueue(Future<void> Function() write) {
   final result = _queue.then((_) => write());
   _queue = result.catchError((Object _) {}); // a failed write must not block the next
@@ -216,20 +240,8 @@ Future<void> _enqueue(Future<void> Function() write) {
 }
 ```
 
-### Mistake: two writes, the older one wins
-
-**Symptom.** Tap two signs quickly, and sometimes the widget keeps the
-*first* one.
-
-**Cause.** Each write is several `await`s: render, save the file, save the
-JSON, redraw. Two calls interleave, and whichever render finishes last writes
-last, even if the user tapped it first. In the QR app the two writers were the
-QR screen and the sync after sign-in, both doing read-modify-write on the same
-JSON.
-
-**Fix.** A process-wide queue: each write starts only after the previous one
-finished. The demo has a test for exactly this: it makes the first render
-slow and checks that the second sign wins.
+The demo has a test for exactly this: it makes the first render slow and
+checks that the second sign wins.
 
 ## Step 4. The iOS widget
 
@@ -244,7 +256,6 @@ struct DoorSignProvider: TimelineProvider {
     func getTimeline(in context: Context, completion: @escaping (Timeline<DoorSignEntry>) -> Void) {
         completion(Timeline(entries: [entry(in: context)], policy: .never))
     }
-
     /// The `DoorSignShape` from Dart closest to the family's proportions.
     private func shape(for family: WidgetFamily) -> String {
         switch family {
@@ -305,7 +316,6 @@ app's entitlements, and the extension's entitlements.
 everywhere:
 
 ```xml
-<!-- Runner.entitlements and DoorSignWidget.entitlements -->
 <key>com.apple.security.application-groups</key>
 <array>
     <string>$(APP_GROUP_ID)</string>
@@ -313,7 +323,6 @@ everywhere:
 ```
 
 ```xml
-<!-- DoorSignWidget/Info.plist: exposes the same value to Swift -->
 <key>AppGroupId</key>
 <string>$(APP_GROUP_ID)</string>
 ```
@@ -362,7 +371,6 @@ static func image(key: String, maxPixelSize: CGFloat) -> UIImage? {
             .appendingPathComponent("home_widget/\(key).png"),
         let source = CGImageSourceCreateWithURL(url as CFURL, nil)
     else { return nil }
-
     let options = [
         kCGImageSourceCreateThumbnailFromImageAlways: true,
         kCGImageSourceShouldCacheImmediately: true,
@@ -413,7 +421,6 @@ class DoorSignWidgetProvider : HomeWidgetProvider() {
         widgetData: SharedPreferences,
     ) {
         val sign = DoorSignState.read(widgetData)
-
         appWidgetIds.forEach { appWidgetId ->
             val size = WidgetSize.of(context, appWidgetManager.getAppWidgetOptions(appWidgetId))
             // home_widget stores the absolute path of the PNG under its key.
@@ -427,7 +434,6 @@ class DoorSignWidgetProvider : HomeWidgetProvider() {
             appWidgetManager.updateAppWidget(appWidgetId, views)
         }
     }
-
     // The user resized the widget: redraw it with the picture for its new shape.
     override fun onAppWidgetOptionsChanged(
         context: Context,
@@ -510,12 +516,21 @@ The QR widget, where each widget can show a different company, did not.
 
 ## Step 6. Tap back into the app
 
-On iOS the view sets `widgetURL`; on Android the tap intent carries the same
-URI. The `homeWidget` query item on iOS and the `HOME_WIDGET_LAUNCH_ACTION`
-on Android make the tap arrive in Dart:
+On iOS the view sets `.widgetURL(tapURL)`; on Android the tap intent carries
+the same URI. The `homeWidget` query item on iOS and the
+`HOME_WIDGET_LAUNCH_ACTION` on Android make the tap arrive in Dart. The empty
+widget has no sign, so the `id` is added only when there is one:
 
 ```swift
-.widgetURL(URL(string: "doorsign://sign?homeWidget&id=\(sign.signId)"))
+// `homeWidget` lets `HomeWidget.widgetClicked` in Dart recognize the URL.
+private var tapURL: URL? {
+    var components = URLComponents(string: "doorsign://sign")
+    components?.queryItems = [URLQueryItem(name: "homeWidget", value: nil)]
+    if let sign = entry.sign {
+        components?.queryItems?.append(URLQueryItem(name: "id", value: sign.signId))
+    }
+    return components?.url
+}
 ```
 
 ```dart
@@ -550,8 +565,7 @@ Dart calls two methods and gets plain maps and booleans back:
 
 ```dart
 class DoorSignHomeScreen {
-  static const _channel = MethodChannel('door_sign/home_screen');
-
+  static const _channel = MethodChannel(DoorSignWidgetContract.homeScreenChannel);
   Future<HomeScreenStatus?> status() async {
     final status = await _channel.invokeMapMethod<String, bool>('status');
     return (
@@ -559,7 +573,6 @@ class DoorSignHomeScreen {
       canRequestPin: status?['canRequestPin'] ?? false,
     );
   }
-
   Future<bool> requestPin() async =>
       await _channel.invokeMethod<bool>('requestPin') ?? false;
 }
@@ -621,8 +634,9 @@ queue, and Flutter wants `result` on the main thread. And the user adds the
 widget outside the app, so the app asks again every time it comes back, with
 an `AppLifecycleListener(onResume: ...)`.
 
-The channel name and method names are strings in three languages, the same
-kind of bug as the App Group. The tests answer the channel with
+The channel name lives in the contract on the Dart side, but in Swift and
+Kotlin it and the method names are plain strings, the same kind of bug as the
+App Group. The tests answer the channel with
 `setMockMethodCallHandler`, so a typo on the Dart side fails a test instead of
 throwing `MissingPluginException` on a phone. With more than a couple of
 methods, generate the bindings with
@@ -634,19 +648,19 @@ methods, generate the bindings with
 
 ## Step 8. The widget learns to move (Android 16+)
 
-The sign swung in the app, and I asked the obvious question: why doesn't the
-widget move? The AI answered with confidence that home screen widgets can't
-animate. That was true for ten years. I remembered seeing animated widgets
-somewhere, so I asked it to check the latest news instead of its memory.
+The sign swung in the app, so why not on the home screen? The usual answer is
+that home screen widgets can't animate, and for ten years that was true. But I
+remembered seeing animated widgets somewhere, so I went through the latest
+Android news.
 
-It was wrong. At Google I/O 2026 Google introduced **Remote Compose**, the new
-rendering engine under Jetpack Glance. A widget is no longer only a layout;
+That answer is out of date. At Google I/O 2026 Google introduced **Remote
+Compose**, the new rendering engine under Jetpack Glance. A widget is no longer only a layout;
 it can be a small document of drawing operations plus expressions of the
 clock, and the launcher plays it frame by frame on its own. Google's examples
 are shapes that morph, buttons that pop on tap and confetti. It needs
 Android 16; older versions keep the static widget.
 
-The research is part of the story, because the obvious road was closed:
+The obvious road was closed:
 
 - **Glance has no animation API.** Glance `1.3.0-alpha02` switches to the
   Remote Compose backend only for its own components (Material 3 buttons,
@@ -657,7 +671,8 @@ The research is part of the story, because the obvious road was closed:
   `@RestrictTo(LIBRARY_GROUP)`, in the `alpha14` Glance ships with and still
   in `alpha25`. For now Google lets only Glance use it.
 - **The platform door is public.** A new `RemoteViews` constructor takes the
-  document bytes: `RemoteViews(RemoteViews.DrawInstructions.Builder(...))`.
+  document bytes:
+  `RemoteViews(RemoteViews.DrawInstructions.Builder(listOf(bytes)).build())`.
   The widget profile Glance uses allows exactly what a door sign needs:
   bitmaps, rotate, translate, and float expressions of the time.
 
@@ -670,7 +685,6 @@ to paint one layer at a time:
 
 ```dart
 enum DoorSignLayer { all, scene, snow, board }
-
 // Sky, drift and garland, one per shape. Never moves.
 renderDoorSignPng(sign, shape, layer: .scene);
 // Flakes on a transparent square that repeats vertically.
@@ -679,7 +693,8 @@ renderDoorSignPng(sign, .square, layer: .snow);
 renderDoorSignPng(sign, .square, layer: .board);
 ```
 
-On Android the JSON gets an optional `layers` object with their keys. It's
+On Android, `hang` from Step 3 writes these layers next to the still PNGs,
+and the JSON gets an optional `layers` object with their keys. It's
 optional, so the iOS widget and older Android versions ignore it and keep
 showing the still PNG. Kotlin only stacks the layers and moves two of them:
 
@@ -687,19 +702,23 @@ showing the still PNG. Kotlin only stacks the layers and moves two of them:
 // Seconds since the start of the hour. Both loops fit a whole number of
 // times into an hour, so nothing jumps when it wraps.
 val t = RemoteContext.FLOAT_CONTINUOUS_SEC
-
 drawBitmap(sceneId, 0f, 0f, w, h, null)
-
 // Snow: tiles slide down one tile every 12 seconds.
 val fall = floatExpression(t, side / 12f, MUL, side, MOD)
+save()
 translate(0f, fall)
 // ... draw the snow tile in a grid ...
-
+restore()
 // Board: sin(t) * 5 degrees around the nail, one sway every 3 seconds.
 val angle = floatExpression(t, (2 * PI / 3).toFloat(), MUL, SIN, 5f, MUL)
+save()
 rotate(angle, nailX, nailY)
 drawBitmap(boardId, left, top, left + side, top + side, title)
+restore()
 ```
+
+`save()` and `restore()` matter: without them the board would inherit the
+snow's `translate` and fall with it.
 
 The expressions are written in reverse Polish notation and travel inside the
 document. Nothing in the app runs per frame: I killed the app's process,
@@ -708,7 +727,14 @@ app: the document marks a click area with an id, and the `RemoteViews` maps
 that id to the same `PendingIntent` as before.
 
 Older Android versions get the same JSON and draw the still PNG, so there is
-one data contract and two renderers, picked by `Build.VERSION.SDK_INT`.
+one data contract and two renderers. `onUpdate` from Step 5 picks one:
+
+```kotlin
+val tap = tapIntent(context, appWidgetId, sign?.signId)
+val views = animatedViews(context, widgetData, sign, size, tap) // Android 16+, null otherwise
+    ?: stillViews(context, widgetData, sign, size, tap)
+appWidgetManager.updateAppWidget(appWidgetId, views)
+```
 
 [IMAGE screenshots/android-widget-animated.gif | caption: The animated widget on Android 16+. The app's process is dead while it plays.]
 
@@ -718,12 +744,76 @@ one data contract and two renderers, picked by `Build.VERSION.SDK_INT`.
 animated widget disappeared; the launcher showed the app icon on a grey card.
 
 **Cause.** `adb shell am force-stop` puts the app in the *stopped* state, and
-Android greys out a stopped app's widgets until the user opens it again. It
-said nothing about the animation.
+Android greys out a stopped app's widgets until the user opens it again. The
+grey card had nothing to do with the animation.
 
 **Fix.** Test with `adb shell am kill <package>`, which kills the process the
 way the system kills a background app. The widget keeps animating with no
 process at all.
+
+## Step 9. iOS: falling snow through a hack
+
+An iOS widget can't play an animation loop of its own: there is no public API
+for it. The one thing WidgetKit keeps moving by itself is a clock hand. Apple's
+Clock widget turns its hands with a SwiftUI modifier that WidgetKit's binary
+exports and its public interface leaves out: `_clockHandRotationEffect`.
+
+A clock hand only rotates, so the snow goes on the rim of a huge wheel. Its
+center sits three widget sides to the left, and through the small window of
+the widget the rim moves almost straight down. Small flakes ride one wheel and
+big flakes a faster one, so the snow keeps its depth. The sky and the board
+are still Dart's layers from Step 8. Only the flakes are SwiftUI circles: a
+picture covering the whole rim would break WidgetKit's image limit.
+
+```swift
+wheel
+    .frame(width: outer * 2, height: outer * 2)
+    ._clockHandRotationEffect(
+        .custom(period), // seconds per turn
+        publisher: DatePublisher(fps: 30, name: "DoorSignSnow"),
+        anchor: .center,
+        ticksPerRotation: nil,
+        rotationPeriod: nil
+    )
+    .position(center) // three widget sides to the left
+```
+
+The board stays still. Rotations only add up, so no combination of them
+swings back and forth.
+
+The compiler doesn't know this modifier. A build phase copies the SDK's
+WidgetKit interface into the build folder and appends the missing
+declarations. The widget target finds that copy first, and the calls still
+link against the real WidgetKit:
+
+```swift
+extension SwiftUI.View {
+  public func _clockHandRotationEffect(
+    _ period: WidgetKit._ClockHandRotationEffect.Period,
+    publisher: WidgetKit.DatePublisher,
+    anchor: SwiftUI.UnitPoint,
+    ticksPerRotation: Swift.Double?,
+    rotationPeriod: Swift.Double?
+  ) -> some SwiftUI.View
+}
+```
+
+There is also a simpler variant, `_clockHandRotationEffect(_:in:anchor:)`. It
+compiled, linked, and left the view standing still on iOS 27. Only the one
+with an explicit `DatePublisher` turned.
+
+[IMAGE screenshots/ios-widget-animated.gif | caption: The same snow on iOS 27, through an undocumented clock hand modifier.]
+
+This is a hack, and I'm calling it one. An undocumented API can change or
+disappear in any iOS release, and App Review may reject an app that calls it.
+The demo calls it only on iOS 17+, falls back to the still picture, and stays
+still when Reduce Motion is on.
+
+Apple, SwiftUI team, please take a look. Android 16 opened a public door for
+animated widgets in the platform (`RemoteViews.DrawInstructions`), and Google
+showed them on stage at I/O. On iOS, a little falling snow takes an
+undocumented modifier and a patched module interface. Widgets deserve a public
+way to move.
 
 ## Shipping: the extension is a second product
 
@@ -779,28 +869,14 @@ first second with a readable message instead of after a 15-minute archive.
 - Treat the iOS extension as a second product from day one: App ID,
   capability, profile, export options, CI variable.
 
+## The real one, and the demo
+
+The QR widget at work was end-to-end: I agreed the design with marketing
+myself and sent them screenshots straight from the simulator. Most rows of
+the cheat sheet above are where its two days went.
+
 The demo's full code (Dart, Swift and Kotlin, comments included) is about
-1,600 lines plus 400 lines of tests, and a fifth of it is the painter. I
-didn't type any of it. It's all on GitHub: https://github.com/erkanybekov/my_swift_dart_kotlin_app
+1,900 lines plus 400 lines of tests, and a sixth of it is the painter. It's
+all on GitHub: https://github.com/erkanybekov/my_swift_dart_kotlin_app
 
-## The real one, and the digital god in the clouds
-
-The QR widget at work was end-to-end. I agreed the design with marketing
-myself and sent them screenshots straight from the simulator. Here it is in
-the company's reel: https://www.instagram.com/reel/DghkmvpuUiZ/
-
-It took me two days, and every row in the cheat sheet above cost me real time
-inside those two days. This time I
-asked, and got back Dart, Swift, Kotlin, tests, a method channel, spring
-animations, a widget that animates on its own and screenshots from both
-platforms. The things that used to separate a mobile developer who has
-shipped from one who hasn't are now a prompt. Even the one time the AI was
-wrong ("widgets can't animate"), all it took to fix it was me saying "check
-again".
-
-That is the real story of this article. AI has devalued mobile development,
-and writing code in general. Building an app like this already feels like
-the future we used to joke about: you ask a digital god in the clouds, and you
-get any app you want.
-
-Thank you all for your attention, and for caring about my worries.
+What broke in your widget? Tell me in the responses.

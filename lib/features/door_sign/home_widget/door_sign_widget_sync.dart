@@ -76,7 +76,9 @@ final class DoorSignWidgetSync {
     this.storage = const HomeWidgetPluginStorage(),
     this.render = _render,
     bool? writeLayers,
-  }) : writeLayers = writeLayers ?? defaultTargetPlatform == .android;
+  }) : writeLayers =
+           writeLayers ??
+           (defaultTargetPlatform == .android || defaultTargetPlatform == .iOS);
 
   final HomeWidgetStorage storage;
   final Future<Uint8List> Function(
@@ -86,8 +88,8 @@ final class DoorSignWidgetSync {
   )
   render;
 
-  /// Whether to also write the separate layers for the animated widget.
-  /// Only Android 16+ can animate a home screen widget.
+  /// Whether to also write the separate layers for the animated widgets:
+  /// Android 16+ moves the snow and the board, iOS 17+ only the snow.
   final bool writeLayers;
 
   static Future<Uint8List> _render(

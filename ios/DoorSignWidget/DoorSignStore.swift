@@ -8,6 +8,15 @@ struct DoorSignState {
     let title: String
     /// Storage key of the PNG for each shape: "square", "wide", "tall".
     let images: [String: String]
+    /// The picture split into layers for the animated widget, if the app wrote them.
+    let layers: Layers?
+
+    struct Layers {
+        /// Storage key of the sky, garland and drift for each shape.
+        let scene: [String: String]
+        /// Storage key of the board on a transparent square.
+        let board: String
+    }
 }
 
 /// Reads what the Flutter app writes through `home_widget`.
@@ -29,7 +38,14 @@ enum DoorSignStore {
             let title = sign["title"] as? String,
             let images = sign["images"] as? [String: String]
         else { return nil }
-        return DoorSignState(signId: signId, title: title, images: images)
+        // Optional: older app versions don't write the layers.
+        var layers: DoorSignState.Layers?
+        if let json = sign["layers"] as? [String: Any],
+           let scene = json["scene"] as? [String: String],
+           let board = json["board"] as? String {
+            layers = DoorSignState.Layers(scene: scene, board: board)
+        }
+        return DoorSignState(signId: signId, title: title, images: images, layers: layers)
     }
 
     /// The PNG the app rendered, shrunk to `maxPixelSize`.

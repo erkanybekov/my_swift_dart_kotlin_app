@@ -1,0 +1,28 @@
+
+// ---------------------------------------------------------------------------
+// Appended to a copy of the SDK's WidgetKit interface by
+// expose_clock_hand.sh. Not Apple's text.
+//
+// WidgetKit's binary exports these: the Clock widget turns its hands with
+// them. The public interface leaves them out, so they are undocumented and
+// can change or disappear in any iOS release. The widget only calls them
+// behind `if #available(iOS 17.0, *)`, and the availability below makes the
+// linker treat them as weak on iOS 15 and 16.
+@available(iOS 17.0, *)
+public struct _ClockHandRotationEffect {
+  public enum Period {
+    case hourHand
+    case minuteHand
+    case secondHand
+    case custom(Swift.Double)
+  }
+}
+/// Drives the rotation: `fps` frames per second.
+@available(iOS 17.0, *)
+public class DatePublisher {
+  public init(fps: Swift.Double, name: Swift.String)
+}
+@available(iOS 17.0, *)
+extension SwiftUI.View {
+  public func _clockHandRotationEffect(_ period: WidgetKit._ClockHandRotationEffect.Period, publisher: WidgetKit.DatePublisher, anchor: SwiftUI.UnitPoint, ticksPerRotation: Swift.Double?, rotationPeriod: Swift.Double?) -> some SwiftUI.View
+}

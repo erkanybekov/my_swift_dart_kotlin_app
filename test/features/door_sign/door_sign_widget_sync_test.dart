@@ -73,7 +73,7 @@ void main() {
       expect(state?.layers, isNull);
     });
 
-    test('also writes the layers for the animated Android widget', () async {
+    test('also writes the layers for the animated widgets', () async {
       final storage = FakeHomeWidgetStorage();
       final sync = DoorSignWidgetSync(
         storage: storage,

@@ -11,6 +11,7 @@
 		1498D2341E8E89220040F4C2 /* GeneratedPluginRegistrant.m in Sources */ = {isa = PBXBuildFile; fileRef = 1498D2331E8E89220040F4C2 /* GeneratedPluginRegistrant.m */; };
 		331C808B294A63AB00263BE5 /* RunnerTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 331C807B294A618700263BE5 /* RunnerTests.swift */; };
 		3B3967161E833CAA004F5970 /* AppFrameworkInfo.plist in Resources */ = {isa = PBXBuildFile; fileRef = 3B3967151E833CAA004F5970 /* AppFrameworkInfo.plist */; };
+		A1D0C0DE00000000000000A1 /* AnimatedDoorSign.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1D0C0DE00000000000000A2 /* AnimatedDoorSign.swift */; };
 		473EF9F2130D9722A5358AB4 /* DoorSignStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = BB092BC680FEB3B8DED1C182 /* DoorSignStore.swift */; };
 		74858FAF1ED2DC5600515810 /* AppDelegate.swift in Sources */ = {isa = PBXBuildFile; fileRef = 74858FAE1ED2DC5600515810 /* AppDelegate.swift */; };
 		7884E8682EC3CC0700C636F2 /* SceneDelegate.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7884E8672EC3CC0400C636F2 /* SceneDelegate.swift */; };
@@ -87,6 +88,9 @@
 		97C147001CF9000F007C117D /* Base */ = {isa = PBXFileReference; lastKnownFileType = file.storyboard; name = Base; path = Base.lproj/LaunchScreen.storyboard; sourceTree = "<group>"; };
 		97C147021CF9000F007C117D /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = Info.plist; sourceTree = "<group>"; };
 		A7B4382F4914AC91B9C67BAE /* DoorSignWidget.entitlements */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = text.plist.entitlements; path = DoorSignWidget.entitlements; sourceTree = "<group>"; };
+		A1D0C0DE00000000000000A2 /* AnimatedDoorSign.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = AnimatedDoorSign.swift; sourceTree = "<group>"; };
+		A1D0C0DE00000000000000A3 /* ClockHandRotation.swiftinterface */ = {isa = PBXFileReference; lastKnownFileType = text; path = ClockHandRotation.swiftinterface; sourceTree = "<group>"; };
+		A1D0C0DE00000000000000A4 /* expose_clock_hand.sh */ = {isa = PBXFileReference; lastKnownFileType = text.script.sh; path = expose_clock_hand.sh; sourceTree = "<group>"; };
 		BB092BC680FEB3B8DED1C182 /* DoorSignStore.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = DoorSignStore.swift; sourceTree = "<group>"; };
 		E0687100827E2AA5990E6160 /* Runner.entitlements */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = text.plist.entitlements; path = Runner.entitlements; sourceTree = "<group>"; };
 /* End PBXFileReference section */
@@ -123,6 +127,9 @@
 			children = (
 				476D16F21991B8DDEB21F532 /* DoorSignWidget.swift */,
 				BB092BC680FEB3B8DED1C182 /* DoorSignStore.swift */,
+				A1D0C0DE00000000000000A2 /* AnimatedDoorSign.swift */,
+				A1D0C0DE00000000000000A3 /* ClockHandRotation.swiftinterface */,
+				A1D0C0DE00000000000000A4 /* expose_clock_hand.sh */,
 				4C07E317EAD693469617C513 /* PrivacyInfo.xcprivacy */,
 				72A04B47F78F3AC092F4C888 /* Info.plist */,
 				A7B4382F4914AC91B9C67BAE /* DoorSignWidget.entitlements */,
@@ -206,6 +213,7 @@
 			isa = PBXNativeTarget;
 			buildConfigurationList = FE45A496AC94CE47BA5C4D44 /* Build configuration list for PBXNativeTarget "DoorSignWidgetExtension" */;
 			buildPhases = (
+				A1D0C0DE00000000000000A5 /* Expose clock hand rotation */,
 				750EAD87B35FE486E9BEC96A /* Sources */,
 				CCCA74272DA97A6521103210 /* Frameworks */,
 				EF2D798EB3F1E427FFA599F5 /* Resources */,
@@ -320,6 +328,22 @@
 /* End PBXResourcesBuildPhase section */
 
 /* Begin PBXShellScriptBuildPhase section */
+		A1D0C0DE00000000000000A5 /* Expose clock hand rotation */ = {
+			isa = PBXShellScriptBuildPhase;
+			alwaysOutOfDate = 1;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			inputPaths = (
+				"$(SRCROOT)/DoorSignWidget/ClockHandRotation.swiftinterface",
+			);
+			name = "Expose clock hand rotation";
+			outputPaths = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+			shellPath = /bin/sh;
+			shellScript = "/bin/sh \"$SRCROOT/DoorSignWidget/expose_clock_hand.sh\"\n";
+		};
 		3B06AD1E1E4923F5004D2608 /* Thin Binary */ = {
 			isa = PBXShellScriptBuildPhase;
 			alwaysOutOfDate = 1;
@@ -368,6 +392,7 @@
 			files = (
 				072DE03E6DE19316CF9DF6B4 /* DoorSignWidget.swift in Sources */,
 				473EF9F2130D9722A5358AB4 /* DoorSignStore.swift in Sources */,
+				A1D0C0DE00000000000000A1 /* AnimatedDoorSign.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};

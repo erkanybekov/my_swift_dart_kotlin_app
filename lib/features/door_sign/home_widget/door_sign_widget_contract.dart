@@ -47,9 +47,9 @@ abstract final class DoorSignWidgetContract {
 /// `images` maps a `DoorSignShape` name to a storage key, whose value is the
 /// absolute path of that PNG. Each widget picks the shape closest to its own.
 ///
-/// `layers` is optional and only written on Android: the animated widget
-/// (Android 16+) draws them on top of each other and moves the snow and the
-/// board itself.
+/// `layers` is optional: the animated widgets draw them on top of each other.
+/// Android 16+ moves the snow tile and the board; iOS 17+ uses the scene and
+/// the board and draws its own flakes (see `AnimatedDoorSign.swift`).
 ///
 /// ```json
 /// "layers": {

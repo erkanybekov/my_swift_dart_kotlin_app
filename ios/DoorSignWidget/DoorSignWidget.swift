@@ -26,6 +26,9 @@ struct DoorSignEntry: TimelineEntry {
     let date: Date
     let sign: DoorSignState?
     let image: UIImage?
+    /// The layers for the animated widget: iOS 17+, when the app wrote them.
+    var scene: UIImage? = nil
+    var board: UIImage? = nil
     /// The widget gallery or a placeholder: show a sample sign, not the empty state.
     let isPreview: Bool
 }
@@ -48,9 +51,17 @@ struct DoorSignProvider: TimelineProvider {
         let sign = DoorSignStore.readState()
         // Points to pixels at the largest screen scale.
         let maxPixelSize = max(context.displaySize.width, context.displaySize.height) * 3
-        let key = sign?.images[shape(for: context.family)]
+        let shape = shape(for: context.family)
+        let key = sign?.images[shape]
         let image = key.flatMap { DoorSignStore.image(key: $0, maxPixelSize: maxPixelSize) }
-        return DoorSignEntry(date: .now, sign: sign, image: image, isPreview: context.isPreview)
+        var entry = DoorSignEntry(date: .now, sign: sign, image: image, isPreview: context.isPreview)
+        if #available(iOS 17.0, *), let layers = sign?.layers {
+            // The board's square is the widget's shorter side.
+            let boardPixelSize = min(context.displaySize.width, context.displaySize.height) * 3
+            entry.scene = layers.scene[shape].flatMap { DoorSignStore.image(key: $0, maxPixelSize: maxPixelSize) }
+            entry.board = DoorSignStore.image(key: layers.board, maxPixelSize: boardPixelSize)
+        }
+        return entry
     }
 
     /// The `DoorSignShape` from Dart closest to the family's proportions.
@@ -64,6 +75,7 @@ struct DoorSignProvider: TimelineProvider {
 
 struct DoorSignView: View {
     let entry: DoorSignEntry
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     /// Night sky behind the picture, the top color of the Dart painter.
     private static let night = Color(red: 0.04, green: 0.12, blue: 0.23)
@@ -78,10 +90,16 @@ struct DoorSignView: View {
     @ViewBuilder
     private var content: some View {
         if let sign = entry.sign, let image = entry.image {
-            Image(uiImage: image)
-                .resizable()
-                .scaledToFill()
-                .accessibilityLabel(sign.title)
+            if #available(iOS 17.0, *), !reduceMotion, let scene = entry.scene, let board = entry.board {
+                AnimatedDoorSignView(scene: scene, board: board)
+                    .accessibilityElement()
+                    .accessibilityLabel(sign.title)
+            } else {
+                Image(uiImage: image)
+                    .resizable()
+                    .scaledToFill()
+                    .accessibilityLabel(sign.title)
+            }
         } else if entry.isPreview {
             DoorSignSampleView()
         } else {
