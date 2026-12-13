@@ -881,4 +881,14 @@ The demo's full code (Dart, Swift and Kotlin, comments included) is about
 1,900 lines plus 400 lines of tests, and a sixth of it is the painter. It's
 all on GitHub: https://github.com/erkanybekov/my_swift_dart_kotlin_app
 
+## Merry Christmas, and what comes next
+
+Merry Christmas and a happy New Year! May your widgets refresh on time and
+your builds stay green over the holidays.
+
+More articles are coming. I'll keep sharing the crazy things I try, now as an
+engineer and not only a mobile developer: backend, DevOps and mobile. This
+blog is my engineering journal, and every new finding goes in here for you
+too.
+
 What broke in your widget? Tell me in the responses.
