@@ -2,16 +2,15 @@
 
 #### A payment QR widget at work, rebuilt as a door sign in Dart, Swift and Kotlin
 
-At work I shipped **My QR**, a home screen widget that shows a payment QR on
-the iPhone and Android home screen without opening the app. The widget itself
-is a few hundred lines. The work around it took two days: a data contract in
-three languages, a second signed iOS target, new provisioning profiles and a
-CI pipeline that had to sign two bundles. Here it is in the company's reel:
-https://www.instagram.com/reel/DghkmvpuUiZ/
+At work I shipped a home screen widget for a payment app: it shows a payment
+QR on the iPhone and Android home screen without opening the app. The widget
+itself is a few hundred lines. The work around it took two days: a data
+contract in three languages, a second signed iOS target, new provisioning
+profiles and a CI pipeline that had to sign two bundles.
 
-I can't show that code, so here is the same architecture on something small
-and seasonal: a **door sign** for your home screen. You pick a sign in the
-app ("Decorating the tree", "Wrapping gifts. Don't peek!", "Asleep till
+Here is the same architecture as a small open-source demo, just more
+seasonal: a **door sign** for your home screen. You pick a sign in the app
+("Decorating the tree", "Wrapping gifts. Don't peek!", "Asleep till
 January 2"), and it hangs on the home screen of your iPhone and your Android
 phone. Tap it, and the app opens.
 
@@ -819,10 +818,27 @@ way to move.
 
 ## Shipping: the extension is a second product
 
-For Apple, the widget is a separate signed bundle. Everything the app has, the
-extension needs again: an App ID (`<app ID>.DoorSignWidget`), the App Groups
-capability, a distribution profile, an entry in the export options, and in CI
-a variable with that profile.
+For Apple, your widget is not a part of your app. It's a separate signed
+bundle, like a grown-up kid moving out: it needs its own ID, its own paperwork,
+and a key to the fridge it shares with the app. Writing the widget was the fun
+part. Then I added one capability and unlocked a side quest:
+
+1. **Get the shared fridge.** Enable App Groups on the app's App ID in Apple's
+   developer portal.
+2. **Get the kid an ID.** Register a separate bundle ID for the widget
+   (`<app ID>.DoorSignWidget`) and give it the same App Group.
+3. **Redo all the paperwork.** Step 1 quietly marked the app's distribution
+   profile as **Invalid**. Regenerate it, then create a brand new one for the
+   widget.
+4. **Tell CI about the new family member.** Swap the app's profile in its
+   variable, add one for the widget, and list both in the export options.
+
+No single step is hard. The catch is that they live in different places (the
+portal, Xcode, the CI settings), and you find out you skipped one only at the
+very end of the pipeline, as a signing error. Fix, push, wait, repeat.
+
+It was freaking hell. And this comes right after a chapter where we patched
+WidgetKit's module interface to make snow fall. That one was more fun.
 
 ### Mistake: profiles became invalid
 
